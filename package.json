@@ -1,8 +1,28 @@
 {
 	"name": "@keetanetwork/pulumi-components",
 	"version": "2.1.0",
-	"description": "KeetaNetwork Pulumi Components",
-	"repository": "https://github.com/keetanetwork/pulumi-components.git",
+	"description": "Pulumi components for deploying Keeta Network services on Google Cloud: Cloud Run, Cloud SQL, Redis, workers, static sites and load balancers.",
+	"keywords": [
+		"keeta",
+		"keeta-network",
+		"pulumi",
+		"pulumi-components",
+		"gcp",
+		"google-cloud",
+		"cloud-run",
+		"cloud-sql",
+		"infrastructure-as-code",
+		"iac",
+		"typescript"
+	],
+	"homepage": "https://github.com/KeetaNetwork/pulumi-components#readme",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/KeetaNetwork/pulumi-components.git"
+	},
+	"bugs": {
+		"url": "https://github.com/KeetaNetwork/pulumi-components/issues"
+	},
 	"main": "dist/index.js",
 	"author": "@ezraripps",
 	"license": "ISC",
