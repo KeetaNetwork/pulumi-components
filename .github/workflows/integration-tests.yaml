@@ -1,9 +1,12 @@
 name: Integration Tests
 
 on:
+  # A successful run of a push to main or to a release/** branch starts
+  # "Publish and Release", which publishes the commit if its version changed.
   push:
     branches:
       - main
+      - 'release/**'
   # Only pull requests into main deploy: all stacked pull requests share one
   # GCP project and its quotas. Run a stacked branch by hand when needed.
   pull_request:
@@ -30,7 +33,8 @@ jobs:
       github.event.pull_request.base.ref == 'main')
     # A pull request runs its own code with the GCP key. The required
     # reviewers of the "integration-pull-request" environment approve each
-    # such run first; a push to main runs without approval.
+    # such run first; a push to main or to a release/** branch
+    # runs without approval.
     environment: ${{ github.event_name == 'pull_request' && 'integration-pull-request' || 'integration-main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -91,55 +95,4 @@ jobs:
         env:
           GOOGLE_PROJECT: ${{ vars.GOOGLE_PROJECT }}
           PULUMI_EXPERIMENTAL: "true"
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # Publishes only after the integration tests passed on the same commit,
-  # and never from a pull request.
-  publish:
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Read Node Version
-        id: node_version
-        run: echo "NODE_VERSION=$(jq -crM .engines.node < package.json)" >> $GITHUB_OUTPUT
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ steps.node_version.outputs.NODE_VERSION }}
-          registry-url: 'https://npm.pkg.github.com'
-
-      - name: Install Packages
-        run: make node_modules
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Lint
-        run: make do-lint
-
-      - name: Type-check
-        run: make typecheck
-
-      - name: Unit Tests
-        run: make test-unit
-
-      - name: Build
-        run: make dist
-
-      - name: Check version changes
-        uses: EndBug/version-check@eea9dab124be9214bd32356f32f7d8945173db13 # v1
-        id: check
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          diff-search: true
-
-      - name: Publish Package
-        if: steps.check.outputs.changed == 'true'
-        run: cd dist && npm publish
-        env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

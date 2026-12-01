@@ -270,3 +270,7 @@ const resp = await keetapulumi.utils.promisifyExec('tar', ['-xgf']);
  * }
  */
 ```
+
+## Releasing
+
+Bump `version` in `package.json` on `main`, or on a `release/<major>.x` branch for a patch to an older major. When the "Integration Tests" run for that push passes, the "Publish and Release" workflow builds and publishes the package, then creates the `releases/v<version>` tag and GitHub release with the tarball attached. Only the highest version gets the `latest` dist-tag and is marked as the latest release; an older major is published under `latest-<major>`. If the integration tests fail on the version bump, re-run them: a successful re-run publishes.
