@@ -188,14 +188,7 @@ export interface StaticWebAppArgs {
 	 */
 	staticFilesPath: string;
 
-	/**
-	 * With `upload: 'sync'`, the files are read once this resolves. Pass it
-	 * when the program writes into `staticFilesPath` inside an `apply`
-	 * (configuration values filled into the built assets, for example), so
-	 * the sync uploads the written files and not the ones before. The
-	 * `'objects'` modes read each file only when its object is uploaded,
-	 * and ignore it.
-	 */
+	/** With `upload: 'sync'`, the files are read once this resolves */
 	staticFilesReady?: pulumi.Input<unknown>;
 
 	/**
