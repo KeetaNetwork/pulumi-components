@@ -509,6 +509,27 @@ describe('StaticWebApp upload', function() {
 		]);
 	});
 
+	it('reads the files for the sync only once staticFilesReady resolves', async function() {
+		const directory = directories.make({ 'index.html': 'before' });
+		const tree = await captureTree(function() {
+			/* Written later than the bucket's name resolves, as a write inside an apply can be */
+			const written = pulumi.output(new Promise<string>(function(resolve) {
+				setTimeout(function() {
+					fs.writeFileSync(path.join(directory, 'index.html'), 'rendered');
+					resolve('rendered');
+				}, 200);
+			}));
+
+			return(new StaticWebApp('site', { staticFilesPath: directory, upload: 'sync', staticFilesReady: written }));
+		});
+
+		const [ syncCommand ] = ofType(tree, 'command:local:Command');
+		const environment = expectRecord(expectRecord(syncCommand.inputs, 'the command inputs').environment, 'the command environment');
+		const manifest = readManifest(String(environment.BUCKET_SYNC_MANIFEST_HASH), String(environment.BUCKET_SYNC_BUCKET));
+		const [ indexFile ] = manifest.files;
+		expect(indexFile.sha256).toBe(createHash('sha256').update('rendered').digest('hex'));
+	});
+
 	it('takes the retained prefixes and the sync options from its arguments', async function() {
 		const tree = await captureTree(function() {
 			return(new StaticWebApp('site', {

@@ -188,6 +188,9 @@ export interface StaticWebAppArgs {
 	 */
 	staticFilesPath: string;
 
+	/** With `upload: 'sync'`, the files are read once this resolves */
+	staticFilesReady?: pulumi.Input<unknown>;
+
 	/**
 	 * Optional bucket configuration
 	 */
@@ -400,7 +403,9 @@ export class StaticWebApp extends pulumi.ComponentResource {
 			 */
 			this.files = new BucketSync(`${name}-sync`, {
 				bucketName: bucket.name,
-				path: args.staticFilesPath,
+				path: pulumi.all([ args.staticFilesReady ]).apply(function() {
+					return(args.staticFilesPath);
+				}),
 				filter: args.fileFilter,
 				computeContentType: args.computeContentType,
 				computeCacheControl: cacheControlOf,
