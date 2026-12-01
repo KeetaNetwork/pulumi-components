@@ -2,7 +2,7 @@ name: Publish and Release
 
 # Publishes only a commit whose integration tests passed: this workflow
 # starts when an "Integration Tests" run for a push to main or to a
-# release/** branch completes. A failed run is recovered by re-running it;
+# releases/** branch completes. A failed run is recovered by re-running it;
 # a successful re-run starts this workflow again.
 on:
   workflow_run:
@@ -12,7 +12,7 @@ on:
       - completed
     branches:
       - main
-      - 'release/**'
+      - 'releases/**'
 
 env:
   PACKED_TARBALL: packed-tarball

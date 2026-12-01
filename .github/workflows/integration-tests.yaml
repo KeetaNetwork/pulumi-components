@@ -1,12 +1,12 @@
 name: Integration Tests
 
 on:
-  # A successful run of a push to main or to a release/** branch starts
+  # A successful run of a push to main or to a releases/** branch starts
   # "Publish and Release", which publishes the commit if its version changed.
   push:
     branches:
       - main
-      - 'release/**'
+      - 'releases/**'
   # Only pull requests into main deploy: all stacked pull requests share one
   # GCP project and its quotas. Run a stacked branch by hand when needed.
   pull_request:
@@ -33,7 +33,7 @@ jobs:
       github.event.pull_request.base.ref == 'main')
     # A pull request runs its own code with the GCP key. The required
     # reviewers of the "integration-pull-request" environment approve each
-    # such run first; a push to main or to a release/** branch
+    # such run first; a push to main or to a releases/** branch
     # runs without approval.
     environment: ${{ github.event_name == 'pull_request' && 'integration-pull-request' || 'integration-main' }}
     runs-on: ubuntu-latest
