@@ -1,20 +1,18 @@
 name: Integration Tests
 
 on:
-  # A successful run of a push to main or to a releases/** branch starts
-  # "Publish and Release", which publishes the commit if its version changed.
+  # Runs after a merge, not on pull requests: each run deploys real stacks
+  # for about 35 minutes. A successful run of a push to main or to a
+  # releases/** branch starts "Publish and Release", which publishes the
+  # commit if its version changed. Run a branch by hand when a pull request
+  # needs it before merge.
   push:
     branches:
       - main
       - 'releases/**'
-  # Only pull requests into main deploy: all stacked pull requests share one
-  # GCP project and its quotas. Run a stacked branch by hand when needed.
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
-# One run at a time per pull request; every commit on main has its own group.
+# One run at a time per branch run by hand; every pushed commit has its own group.
 # A running job is never cancelled: a cancelled job skips the tests' teardown
 # and leaves its GCP resources behind. A newer push queues behind the
 # running job instead.
@@ -24,18 +22,11 @@ concurrency:
 
 jobs:
   test:
-    # Fork pull requests get no secrets, so the GCP login cannot succeed.
-    # A GitHub stack of pull requests runs this workflow for each pull
-    # request in the stack, so the job also checks that the base is main.
-    if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.base.ref == 'main')
-    # A pull request runs its own code with the GCP key. The required
-    # reviewers of the "integration-pull-request" environment approve each
-    # such run first; a push to main or to a releases/** branch
-    # runs without approval.
-    environment: ${{ github.event_name == 'pull_request' && 'integration-pull-request' || 'integration-main' }}
+    # A run by hand deploys that branch's code with the GCP key, so the
+    # required reviewers of the "integration-pull-request" environment
+    # approve it first; a push to main or to a releases/** branch runs
+    # without approval.
+    environment: ${{ github.event_name == 'push' && 'integration-main' || 'integration-pull-request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
