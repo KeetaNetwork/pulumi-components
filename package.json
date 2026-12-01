@@ -1,6 +1,6 @@
 {
 	"name": "@keetanetwork/pulumi-components",
-	"version": "2.1.0",
+	"version": "2.1.1",
 	"description": "KeetaNetwork Pulumi Components",
 	"repository": "https://github.com/keetanetwork/pulumi-components.git",
 	"main": "dist/index.js",

@@ -150,34 +150,6 @@ function createLoadBalancer(
 
 export type StaticWebAppUpload = 'objects' | 'objects-retain' | 'sync';
 
-const STATIC_WEB_APP_UPLOADS: readonly StaticWebAppUpload[] = [ 'objects', 'objects-retain', 'sync' ];
-
-/** The stack configuration namespace and key that choose the upload of every `StaticWebApp` without `upload` */
-export const STATIC_WEB_APP_UPLOAD_CONFIG = { namespace: 'keeta-pulumi-components', key: 'staticWebAppUpload' } as const;
-
-function isStaticWebAppUpload(value: unknown): value is StaticWebAppUpload {
-	const names: readonly string[] = STATIC_WEB_APP_UPLOADS;
-
-	return(typeof value === 'string' && names.includes(value));
-}
-
-/** The upload a `StaticWebApp` uses: its argument, else the stack configuration, else `'objects-retain'` */
-export function resolveStaticWebAppUpload(upload: StaticWebAppUpload | undefined): StaticWebAppUpload {
-	if (upload !== undefined) {
-		return(upload);
-	}
-
-	const configured = new pulumi.Config(STATIC_WEB_APP_UPLOAD_CONFIG.namespace).get(STATIC_WEB_APP_UPLOAD_CONFIG.key);
-	if (configured === undefined) {
-		return('objects-retain');
-	}
-	if (!isStaticWebAppUpload(configured)) {
-		throw(new Error(`${STATIC_WEB_APP_UPLOAD_CONFIG.namespace}:${STATIC_WEB_APP_UPLOAD_CONFIG.key} is "${configured}"; use one of ${STATIC_WEB_APP_UPLOADS.join(', ')}`));
-	}
-
-	return(configured);
-}
-
 /**
  * Configuration for a Static Web Application (SPA)
  * Deploys static files to GCS bucket with a backend bucket (for use in load balancer)
@@ -202,9 +174,9 @@ export interface StaticWebAppArgs {
 	fileFilter?: ConstructorParameters<typeof GoogleCloudFolderWithArgs>[1]['filter'];
 
 	/**
-	 * How the files reach the bucket. When it is not given, the stack
-	 * configuration `keeta-pulumi-components:staticWebAppUpload` decides,
-	 * and without that `'objects-retain'`.
+	 * How the files reach the bucket (default: `'objects-retain'`). A
+	 * package that wraps a `StaticWebApp` should take it as an argument,
+	 * so each deployment chooses it.
 	 *
 	 * - `'objects-retain'`: one `BucketObject` per file, every one with
 	 *   `retainOnDelete`, so a file that leaves the build stays in the
@@ -387,7 +359,7 @@ export class StaticWebApp extends pulumi.ComponentResource {
 			return(`public, max-age=${ttl}`);
 		}
 
-		const upload = resolveStaticWebAppUpload(args.upload);
+		const upload = args.upload ?? 'objects-retain';
 		const retainPrefixes = args.retainPrefixes ?? [ assetsPrefix ];
 		function isRetained(fileName: string) {
 			return(retainPrefixes.some(function(prefix) {
