@@ -152,11 +152,7 @@ export type StaticWebAppUpload = 'objects' | 'objects-retain' | 'sync';
 
 const STATIC_WEB_APP_UPLOADS: readonly StaticWebAppUpload[] = [ 'objects', 'objects-retain', 'sync' ];
 
-/**
- * The stack configuration that chooses the upload of a `StaticWebApp`
- * without `upload`: one upload for every app, or a map from the app's
- * resource name to its upload (apps not in the map use `'objects-retain'`)
- */
+/** The stack configuration namespace and key that choose the upload of every `StaticWebApp` without `upload` */
 export const STATIC_WEB_APP_UPLOAD_CONFIG = { namespace: 'keeta-pulumi-components', key: 'staticWebAppUpload' } as const;
 
 function isStaticWebAppUpload(value: unknown): value is StaticWebAppUpload {
@@ -165,47 +161,21 @@ function isStaticWebAppUpload(value: unknown): value is StaticWebAppUpload {
 	return(typeof value === 'string' && names.includes(value));
 }
 
-/** The configured upload for the app `name`, unchecked; a map is held as JSON */
-function configuredUpload(configured: string, name: string | undefined): unknown {
-	if (!configured.trimStart().startsWith('{')) {
-		return(configured);
-	}
-
-	const uploads: unknown = JSON.parse(configured);
-	if (name === undefined || typeof uploads !== 'object' || uploads === null || !(name in uploads)) {
-		return(undefined);
-	}
-
-	return(Object.entries(uploads).find(function([ appName ]) {
-		return(appName === name);
-	})?.[1]);
-}
-
-/**
- * The upload a `StaticWebApp` uses: its argument, else the stack
- * configuration (for every app, or for the app `name`), else `'objects-retain'`
- */
-export function resolveStaticWebAppUpload(upload: StaticWebAppUpload | undefined, name?: string): StaticWebAppUpload {
+/** The upload a `StaticWebApp` uses: its argument, else the stack configuration, else `'objects-retain'` */
+export function resolveStaticWebAppUpload(upload: StaticWebAppUpload | undefined): StaticWebAppUpload {
 	if (upload !== undefined) {
 		return(upload);
 	}
 
-	const configKey = `${STATIC_WEB_APP_UPLOAD_CONFIG.namespace}:${STATIC_WEB_APP_UPLOAD_CONFIG.key}`;
 	const configured = new pulumi.Config(STATIC_WEB_APP_UPLOAD_CONFIG.namespace).get(STATIC_WEB_APP_UPLOAD_CONFIG.key);
 	if (configured === undefined) {
 		return('objects-retain');
 	}
-
-	const forApp = configuredUpload(configured, name);
-	if (forApp === undefined) {
-		return('objects-retain');
-	}
-	if (!isStaticWebAppUpload(forApp)) {
-		const where = configured.trimStart().startsWith('{') ? `${configKey}.${name}` : configKey;
-		throw(new Error(`${where} is ${JSON.stringify(forApp)}; use one of ${STATIC_WEB_APP_UPLOADS.join(', ')}`));
+	if (!isStaticWebAppUpload(configured)) {
+		throw(new Error(`${STATIC_WEB_APP_UPLOAD_CONFIG.namespace}:${STATIC_WEB_APP_UPLOAD_CONFIG.key} is "${configured}"; use one of ${STATIC_WEB_APP_UPLOADS.join(', ')}`));
 	}
 
-	return(forApp);
+	return(configured);
 }
 
 /**
@@ -233,9 +203,8 @@ export interface StaticWebAppArgs {
 
 	/**
 	 * How the files reach the bucket. When it is not given, the stack
-	 * configuration `keeta-pulumi-components:staticWebAppUpload` decides
-	 * (one value, or a map by the app's resource name), and without that
-	 * `'objects-retain'`.
+	 * configuration `keeta-pulumi-components:staticWebAppUpload` decides,
+	 * and without that `'objects-retain'`.
 	 *
 	 * - `'objects-retain'`: one `BucketObject` per file, every one with
 	 *   `retainOnDelete`, so a file that leaves the build stays in the
@@ -418,7 +387,7 @@ export class StaticWebApp extends pulumi.ComponentResource {
 			return(`public, max-age=${ttl}`);
 		}
 
-		const upload = resolveStaticWebAppUpload(args.upload, name);
+		const upload = resolveStaticWebAppUpload(args.upload);
 		const retainPrefixes = args.retainPrefixes ?? [ assetsPrefix ];
 		function isRetained(fileName: string) {
 			return(retainPrefixes.some(function(prefix) {
