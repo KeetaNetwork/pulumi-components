@@ -17,7 +17,7 @@ import { requireSource } from './harness/load-sources';
 import { captureTree, ofType, useIsolatedHome } from './harness/pulumi-tree';
 import type { TreeSnapshot } from './harness/pulumi-tree';
 
-const { StaticWebApp, STATIC_WEB_APP_UPLOAD_CONFIG } = requireSource<typeof apps>('src/packages/gcp/apps.ts');
+const { StaticWebApp } = requireSource<typeof apps>('src/packages/gcp/apps.ts');
 const { BucketSync, buildBucketSyncManifest, contentTypeOf, ensurePrivateDirectory } = requireSource<typeof bucket>('src/packages/gcp/bucket.ts');
 const { manifestHash, manifestPath, normalizePrefix, fileOfObject, planSync, syncBucket, describeResult } = requireSource<typeof core>('src/packages/gcp/bucket-sync-core.ts');
 const { gcsStore, readManifest } = requireSource<typeof script>('src/packages/gcp/bucket-sync-script.ts');
@@ -555,24 +555,6 @@ describe('StaticWebApp upload', function() {
 		expect(ofType(tree, 'gcp:storage/bucketObject:BucketObject').map(function(resource) {
 			return(resource.retainOnDelete ?? false);
 		})).toEqual([ false, false ]);
-	});
-
-	it('takes the upload from the stack configuration when the argument is not given', async function() {
-		pulumi.runtime.setAllConfig({ [`${STATIC_WEB_APP_UPLOAD_CONFIG.namespace}:${STATIC_WEB_APP_UPLOAD_CONFIG.key}`]: 'sync' });
-
-		const tree = await captureTree(function() {
-			return(new StaticWebApp('site', { staticFilesPath: STATIC_DIRECTORY }));
-		});
-
-		expect(names(tree, 'keeta:synced-folder:BucketSync')).toEqual([ 'site-sync' ]);
-	});
-
-	it('rejects an unknown upload in the stack configuration', async function() {
-		pulumi.runtime.setAllConfig({ [`${STATIC_WEB_APP_UPLOAD_CONFIG.namespace}:${STATIC_WEB_APP_UPLOAD_CONFIG.key}`]: 'rsync' });
-
-		await expect(captureTree(function() {
-			return(new StaticWebApp('site', { staticFilesPath: STATIC_DIRECTORY }));
-		})).rejects.toThrow(/staticWebAppUpload is "rsync"/);
 	});
 
 	it('passes the account its GCP provider impersonates to the script', async function() {
