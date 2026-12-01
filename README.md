@@ -112,7 +112,11 @@ By default a `StaticWebApp` uploads one `BucketObject` per file (`upload: 'objec
 - The sync reads the files when the bucket name is known. If the program writes into `staticFilesPath` inside an `apply` (configuration filled into the built assets, for example), pass that write's output as `staticFilesReady`, so the sync hashes and uploads the written files. The objects modes ignore it; there, make the bucket depend on the write (for example through a bucket label that resolves after it).
 - `retainPrefixes` (default `[cacheControl.assetsPrefix]`, pass `[]` to retain nothing) chooses what is never deleted, in every mode. `sync: { uploadLast, prune, concurrency }` tunes the sync (defaults `['index.html']`, `true`, `16`).
 
-The upload can also come from the stack configuration, for every `StaticWebApp` without `upload` (including the ones inside packages you consume): `pulumi config set keeta-pulumi-components:staticWebAppUpload sync`.
+The upload can also come from the stack configuration, for a `StaticWebApp` without `upload` (including the ones inside packages you consume). Set it per app, by the app's resource name, so each app switches after its own `'objects-retain'` deployment; apps not in the map keep `'objects-retain'`:
+```sh
+pulumi config set --path 'keeta-pulumi-components:staticWebAppUpload.keeta-telemetry-aggregator' sync
+```
+A plain value (`pulumi config set keeta-pulumi-components:staticWebAppUpload sync`) applies to every app in the stack, including one whose package moves to 2.1 later and has not had its `'objects-retain'` deployment yet.
 
 Before 2.1, objects that were not under the assets prefix had no `retainOnDelete`. Removing them from the program makes Pulumi delete them at the end of the `pulumi up`, after the sync has uploaded the same names, so a stack must hold `retainOnDelete` on every object before it switches:
 1. Run one `pulumi up` on 2.1 with the default (`'objects-retain'`). Every object gets `retainOnDelete` in the state; nothing is uploaded. A stack that sets `upload: 'objects'` must change it to `'objects-retain'` for this step.

@@ -575,6 +575,33 @@ describe('StaticWebApp upload', function() {
 		})).rejects.toThrow(/staticWebAppUpload is "rsync"/);
 	});
 
+	it('takes the upload of each app from a map in the stack configuration', async function() {
+		pulumi.runtime.setAllConfig({ [`${STATIC_WEB_APP_UPLOAD_CONFIG.namespace}:${STATIC_WEB_APP_UPLOAD_CONFIG.key}`]: JSON.stringify({ synced: 'sync', plain: 'objects' }) });
+
+		const tree = await captureTree(function() {
+			return([
+				new StaticWebApp('synced', { staticFilesPath: STATIC_DIRECTORY }),
+				new StaticWebApp('plain', { staticFilesPath: STATIC_DIRECTORY }),
+				new StaticWebApp('other', { staticFilesPath: STATIC_DIRECTORY })
+			]);
+		});
+
+		expect(names(tree, 'keeta:synced-folder:BucketSync')).toEqual([ 'synced-sync' ]);
+		/* 'plain' retains only its assets; 'other' is not in the map, so it retains everything */
+		const retainedByApp = ofType(tree, 'gcp:storage/bucketObject:BucketObject').map(function(resource) {
+			return(`${resource.name.split('-')[0]} ${String(resource.retainOnDelete ?? false)}`);
+		}).sort();
+		expect(retainedByApp).toEqual([ 'other true', 'other true', 'plain false', 'plain true' ]);
+	});
+
+	it('rejects an unknown upload for one app in the stack configuration', async function() {
+		pulumi.runtime.setAllConfig({ [`${STATIC_WEB_APP_UPLOAD_CONFIG.namespace}:${STATIC_WEB_APP_UPLOAD_CONFIG.key}`]: JSON.stringify({ site: 'rsync' }) });
+
+		await expect(captureTree(function() {
+			return(new StaticWebApp('site', { staticFilesPath: STATIC_DIRECTORY }));
+		})).rejects.toThrow(/staticWebAppUpload\.site is "rsync"/);
+	});
+
 	it('passes the account its GCP provider impersonates to the script', async function() {
 		const tree = await captureTree(function() {
 			const provider = new gcp.Provider('impersonating', { project: 'project-id', impersonateServiceAccount: 'deployer@project-id.iam.gserviceaccount.com' });
