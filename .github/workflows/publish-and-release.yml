@@ -2,8 +2,9 @@ name: Publish and Release
 
 # Publishes only a commit whose integration tests passed: this workflow
 # starts when an "Integration Tests" run for a push to main or to a
-# releases/** branch completes. A failed run is recovered by re-running it;
-# a successful re-run starts this workflow again.
+# releases/** branch completes, and publishes the package.json version if it
+# has no releases/v<version> tag yet. A failed run is recovered by re-running
+# it; a successful re-run starts this workflow again.
 on:
   workflow_run:
     workflows:
@@ -23,7 +24,7 @@ env:
 
 jobs:
   check-version-change:
-    name: Check Version Change
+    name: Check the version is unreleased
     # Pull request runs of the integration tests never publish.
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
@@ -43,40 +44,22 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-          fetch-depth: 2
 
-      - name: Check if version changed
+      # A version is released once its releases/v<version> tag exists. The
+      # tag, not the parent commit, decides: Integration Tests runs only the
+      # newest of several queued pushes, so the version bump can arrive here
+      # on a later commit than the one that changed package.json.
+      - name: Check if the version is unreleased
         id: check
         run: |
-          # Get current version
-          CURRENT_VERSION=$(jq -r '.version' package.json)
-          echo "Current version: $CURRENT_VERSION"
-
-          # Get previous version (from parent commit)
-          PREVIOUS_VERSION=$(git show HEAD~1:package.json | jq -r '.version' 2>/dev/null || echo "0.0.0")
-          echo "Previous version: $PREVIOUS_VERSION"
-
-          echo "version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
-
-          # Compare versions
-          if [ "$CURRENT_VERSION" != "$PREVIOUS_VERSION" ]; then
-            echo "Version changed from $PREVIOUS_VERSION to $CURRENT_VERSION"
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Version unchanged"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # The release job also checks the tag, but by then the version is
-      # already published, so a conflicting tag fails the run here first.
-      - name: Check the release tag is free or on this commit
-        if: steps.check.outputs.changed == 'true'
-        run: |
           set -euo pipefail
-          tag="releases/v${{ steps.check.outputs.version }}"
+          version=$(jq -r '.version' package.json)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          tag="releases/v${version}"
           refs=$(git ls-remote --tags origin "refs/tags/${tag}" "refs/tags/${tag}^{}")
           if [ -z "$refs" ]; then
             echo "$tag does not exist yet"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -85,11 +68,15 @@ jobs:
           if [ -z "$tagged_commit" ]; then
             tagged_commit=$(awk '{ print $1 }' <<< "$refs")
           fi
-          if [ "$tagged_commit" != "$HEAD_SHA" ]; then
-            echo "$tag already points at ${tagged_commit}, not ${HEAD_SHA}" >&2
-            exit 1
+          # A re-run of this commit's own release resumes it; publish and
+          # release both skip what already landed.
+          if [ "$tagged_commit" = "$HEAD_SHA" ]; then
+            echo "$tag points at this commit; resuming its release"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          echo "$tag already points at this commit"
+          echo "$version is already released at ${tagged_commit}"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build and pack
@@ -328,8 +315,8 @@ jobs:
           fi
 
           # gh release create ignores --target when the tag already exists.
-          # check-version-change ran this check before publish; repeat it for a
-          # tag pushed while the run was in progress.
+          # check-version-change looked at the tag before publish; check again
+          # for a tag pushed while the run was in progress.
           if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
             tagged_commit=$(git rev-parse "refs/tags/${tag}^{commit}")
             if [ "$tagged_commit" != "$HEAD_SHA" ]; then

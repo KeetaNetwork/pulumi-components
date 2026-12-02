@@ -4,7 +4,7 @@ on:
   # Runs after a merge, not on pull requests: each run deploys real stacks
   # for about 35 minutes. A successful run of a push to main or to a
   # releases/** branch starts "Publish and Release", which publishes the
-  # commit if its version changed. Run a branch by hand when a pull request
+  # commit if its version has no release yet. Run a branch by hand when a pull request
   # needs it before merge.
   push:
     branches:
@@ -12,12 +12,15 @@ on:
       - 'releases/**'
   workflow_dispatch:
 
-# One run at a time per branch run by hand; every pushed commit has its own group.
-# A running job is never cancelled: a cancelled job skips the tests' teardown
-# and leaves its GCP resources behind. A newer push queues behind the
-# running job instead.
+# One run at a time per branch. A running job is never cancelled: a
+# cancelled job skips the tests' teardown and leaves its GCP resources
+# behind. While one runs, only the newest push waits: GitHub cancels an
+# older pending run when a newer one joins the group, so a burst of merges
+# tests the running commit and the tip. "Publish and Release" checks the
+# version against its release tag, so a version bump on a skipped commit is
+# still published from the tip.
 concurrency:
-  group: integration-tests-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: integration-tests-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
