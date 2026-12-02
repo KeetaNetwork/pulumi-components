@@ -1,6 +1,6 @@
 {
 	"name": "@keetanetwork/pulumi-components",
-	"version": "2.1.0",
+	"version": "2.1.1",
 	"description": "Pulumi components for deploying Keeta Network services on Google Cloud: Cloud Run, Cloud SQL, Redis, workers, static sites and load balancers.",
 	"keywords": [
 		"keeta",
