@@ -136,7 +136,11 @@ export class GoogleCloudFolderWithArgs extends pulumi.ComponentResource {
 	}
 
 	constructor(name: string, args: GoogleCloudFolderArgs, opts?: pulumi.ComponentResourceOptions) {
-		super('keeta:synced-folder:GoogleCloudFolderWithArgs', name, args, opts);
+		/*
+		 * The path is usually a temporary directory, so recording it would
+		 * show a change on every run
+		 */
+		super('keeta:synced-folder:GoogleCloudFolderWithArgs', name, { ...args, path: undefined }, opts);
 
 		let files = GoogleCloudFolderWithArgs.getAllFiles(args.path);
 		if (args.filter !== undefined) {

@@ -311,7 +311,11 @@ export class StaticWebApp extends pulumi.ComponentResource {
 	readonly ips?: pulumi.Output<string[]>;
 
 	constructor(name: string, args: StaticWebAppArgs, opts?: pulumi.ComponentResourceOptions) {
-		super('Keeta:GCP:StaticWebApp', name, args, opts);
+		/*
+		 * The files' path is usually a fresh temporary directory, so recording
+		 * it would show a change on every run
+		 */
+		super('Keeta:GCP:StaticWebApp', name, { ...args, staticFilesPath: undefined, staticFilesReady: undefined }, opts);
 
 		const bucket = new gcp.storage.Bucket(`${name}-bucket`, {
 			location: 'US',
