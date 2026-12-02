@@ -1,0 +1,364 @@
+name: Publish and Release
+
+# Publishes only a commit whose integration tests passed: this workflow
+# starts when an "Integration Tests" run for a push to main or to a
+# releases/** branch completes, and publishes the package.json version if it
+# has no releases/v<version> tag yet. A failed run is recovered by re-running
+# it; a successful re-run starts this workflow again.
+on:
+  workflow_run:
+    workflows:
+      - Integration Tests
+    types:
+      - completed
+    branches:
+      - main
+      - 'releases/**'
+
+env:
+  PACKED_TARBALL: packed-tarball
+  TARBALL_GLOB: keetanetwork-pulumi-components-*.tgz
+  # A workflow_run runs on the default branch's head, so every step uses
+  # the tested commit instead of GITHUB_SHA.
+  HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  check-version-change:
+    name: Check the version is unreleased
+    # Pull request runs of the integration tests never publish.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+      version: ${{ steps.check.outputs.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      # A version is released once its releases/v<version> tag exists. The
+      # tag, not the parent commit, decides: Integration Tests runs only the
+      # newest of several queued pushes, so the version bump can arrive here
+      # on a later commit than the one that changed package.json.
+      - name: Check if the version is unreleased
+        id: check
+        run: |
+          set -euo pipefail
+          version=$(jq -r '.version' package.json)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          tag="releases/v${version}"
+          refs=$(git ls-remote --tags origin "refs/tags/${tag}" "refs/tags/${tag}^{}")
+          if [ -z "$refs" ]; then
+            echo "$tag does not exist yet"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # An annotated tag lists its commit on the peeled ^{} line.
+          tagged_commit=$(awk -v ref="refs/tags/${tag}^{}" '$2 == ref { print $1 }' <<< "$refs")
+          if [ -z "$tagged_commit" ]; then
+            tagged_commit=$(awk '{ print $1 }' <<< "$refs")
+          fi
+          # A re-run of this commit's own release resumes it; publish and
+          # release both skip what already landed.
+          if [ "$tagged_commit" = "$HEAD_SHA" ]; then
+            echo "$tag points at this commit; resuming its release"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$version is already released at ${tagged_commit}"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build and pack
+    needs: check-version-change
+    if: needs.check-version-change.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Read Node Version
+        run: echo "NODE_VERSION=$(jq -crM .engines.node < package.json)" >> $GITHUB_OUTPUT
+        shell: bash
+        id: node_version
+
+      - name: Use Node.js ${{ steps.node_version.outputs.NODE_VERSION }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: '${{ steps.node_version.outputs.NODE_VERSION }}'
+          cache: 'npm'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@keetanetwork'
+
+      - name: Install Packages
+        run: make node_modules
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lint
+        run: make do-lint
+
+      - name: Type-check
+        run: make typecheck
+
+      - name: Unit Tests
+        run: make test-unit
+
+      - name: Build release artifacts and create packages
+        run: make do-npm-pack
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Publish and attest start on a new runner and read this tarball.
+      - name: Upload the packed tarball
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PACKED_TARBALL }}
+          path: ${{ env.TARBALL_GLOB }}
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish to GitHub Package Registry
+    needs: [check-version-change, build]
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: publish-${{ needs.check-version-change.outputs.version }}
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Read Node Version
+        run: echo "NODE_VERSION=$(jq -crM .engines.node < package.json)" >> $GITHUB_OUTPUT
+        shell: bash
+        id: node_version
+
+      - name: Use Node.js ${{ steps.node_version.outputs.NODE_VERSION }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: '${{ steps.node_version.outputs.NODE_VERSION }}'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@keetanetwork'
+
+      - name: Download the packed tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.PACKED_TARBALL }}
+
+      # Re-running a failed publish must not fail on a version that already
+      # landed: skip an identical digest, fail on a different one. Recover
+      # with "Re-run failed jobs", which reuses this tarball; "Re-run all
+      # jobs" repacks it and can produce a different digest.
+      #
+      # Only the highest version gets the "latest" dist-tag, so a 1.x patch
+      # from a release branch does not move consumers off 2.x. A lower
+      # version is tagged "latest-<major>" instead.
+      - name: Publish to GitHub Package Registry
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=($TARBALL_GLOB)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "Expected one packed tarball, found ${#tarballs[@]}" >&2
+            exit 1
+          fi
+          tarball="${tarballs[0]}"
+
+          package_json=$(tar -xOzf "$tarball" package/package.json)
+          name=$(jq -r .name <<< "$package_json")
+          version=$(jq -r .version <<< "$package_json")
+          specifier="${name}@${version}"
+          local_digest="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          view_log=$(mktemp)
+          set +e
+          remote_digest=$(npm view "$specifier" dist.integrity 2>"$view_log")
+          view_status=$?
+          set -e
+
+          if [ "$view_status" -eq 0 ]; then
+            if [ "$local_digest" = "$remote_digest" ]; then
+              echo "$specifier is already on the registry with this digest"
+              exit 0
+            fi
+            echo "$specifier is on the registry with a different digest" >&2
+            echo "local=${local_digest}" >&2
+            echo "registry=${remote_digest}" >&2
+            exit 1
+          fi
+
+          if ! grep -q E404 "$view_log"; then
+            cat "$view_log" >&2
+            exit 1
+          fi
+
+          versions_log=$(mktemp)
+          if ! published=$(npm view "$name" versions --json 2>"$versions_log"); then
+            cat "$versions_log" >&2
+            exit 1
+          fi
+          highest=$(jq -r 'if type == "array" then .[] else . end' <<< "$published" \
+            | { cat; echo "$version"; } | sort -V | tail -n 1)
+          dist_tag=latest
+          if [ "$highest" != "$version" ]; then
+            dist_tag="latest-${version%%.*}"
+          fi
+
+          npm publish "$tarball" --tag "$dist_tag"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  attest:
+    name: Attest build provenance
+    needs: publish
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download the packed tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.PACKED_TARBALL }}
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ env.TARBALL_GLOB }}
+
+  # The release is cut from the published tarball, so its tag sits on the
+  # built commit and its SHA512 matches the registry. Notes come from
+  # generate-notes, which lists the lower PRs of a merged stack.
+  release:
+    name: Create GitHub Release
+    needs: [check-version-change, attest]
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: create-release-${{ needs.check-version-change.outputs.version }}
+      cancel-in-progress: false
+
+    permissions:
+      contents: write
+      actions: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Download the packed tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.PACKED_TARBALL }}
+
+      # A re-run exits early when the release already exists.
+      - name: Create GitHub Release
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=($TARBALL_GLOB)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "Expected one packed tarball, found ${#tarballs[@]}" >&2
+            exit 1
+          fi
+          tarball="${tarballs[0]}"
+          package_json=$(tar -xOzf "$tarball" package/package.json)
+          name=$(jq -r .name <<< "$package_json")
+          version=$(jq -r .version <<< "$package_json")
+          tag="releases/v${version}"
+
+          # An interrupted create leaves a draft, which is replaced.
+          view_log=$(mktemp)
+          if release=$(gh release view "$tag" --json databaseId,isDraft 2>"$view_log"); then
+            if [ "$(jq -r .isDraft <<< "$release")" != true ]; then
+              echo "$tag is already released"
+              exit 0
+            fi
+            # Delete by ID: a lookup by tag can resolve to a published release.
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/$(jq -r .databaseId <<< "$release")"
+          elif ! grep -q 'release not found' "$view_log"; then
+            cat "$view_log" >&2
+            exit 1
+          fi
+
+          # gh release create ignores --target when the tag already exists.
+          # check-version-change looked at the tag before publish; check again
+          # for a tag pushed while the run was in progress.
+          if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            tagged_commit=$(git rev-parse "refs/tags/${tag}^{commit}")
+            if [ "$tagged_commit" != "$HEAD_SHA" ]; then
+              echo "$tag already points at ${tagged_commit}, not ${HEAD_SHA}" >&2
+              exit 1
+            fi
+          fi
+
+          digest=$(openssl dgst -sha512 -r "$tarball" | awk '{ print toupper($1) }')
+
+          notes_args=(-f tag_name="$tag" -f target_commitish="$HEAD_SHA")
+          if previous_tag=$(git describe --tags --abbrev=0 --match 'releases/v*' "${HEAD_SHA}^" 2>/dev/null); then
+            notes_args+=(-f previous_tag_name="$previous_tag")
+          fi
+          # The release page shows a full PR URL as is, so shorten it to #N, which it links.
+          generated=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${notes_args[@]}" --jq .body \
+            | sed -E "s@ in https://github\.com/${GITHUB_REPOSITORY}/pull/([0-9]+)\$@ in #\1@")
+
+          {
+            echo "This is Pulumi Components v${version} which has the following changes:"
+            echo
+            echo "$generated"
+            echo
+            echo 'It includes the following release artifacts:'
+            echo 'NPM Packages:'
+            echo '```'
+            echo "        ${name}@${version}          SHA512: ${digest}"
+            echo '```'
+          } > release-notes.md
+
+          # Only the highest version is latest, so a late run for an older
+          # version, or a 1.x patch, does not demote a newer release.
+          highest_tag=$(git tag -l 'releases/v*' | { cat; echo "$tag"; } | sort -V | tail -n 1)
+          latest=false
+          if [ "$highest_tag" = "$tag" ]; then
+            latest=true
+          fi
+
+          gh release create "$tag" "$tarball" \
+            --target "$HEAD_SHA" \
+            --title "v${version}" \
+            --notes-file release-notes.md \
+            --latest="$latest"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

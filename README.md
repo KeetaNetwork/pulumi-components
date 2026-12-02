@@ -269,6 +269,10 @@ make test-unit  # unit tests (no network or GCP)
 make do-lint    # lint
 ```
 
+## Releasing
+
+Bump `version` in `package.json` on `main`, or on a `releases/v<major>` branch (as node does with `releases/v0.18`) for a patch to an older major. When the "Integration Tests" run for that push passes, the "Publish and Release" workflow builds and publishes the package, then creates the `releases/v<version>` tag and GitHub release with the tarball attached. Only the highest version gets the `latest` dist-tag and is marked as the latest release; an older major is published under `latest-<major>`. A version is published once, from the first commit whose integration tests pass while it has no `releases/v<version>` tag. When several merges land together, only the running integration test and the newest push run; a version bump on a skipped commit is published from the newest one. If the tests fail, re-run them or merge a fix: either publishes.
+
 ## License
 
 ISC

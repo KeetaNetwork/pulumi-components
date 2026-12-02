@@ -1,37 +1,35 @@
 name: Integration Tests
 
 on:
+  # Runs after a merge, not on pull requests: each run deploys real stacks
+  # for about 35 minutes. A successful run of a push to main or to a
+  # releases/** branch starts "Publish and Release", which publishes the
+  # commit if its version has no release yet. Run a branch by hand when a pull request
+  # needs it before merge.
   push:
     branches:
       - main
-  # Only pull requests into main deploy: all stacked pull requests share one
-  # GCP project and its quotas. Run a stacked branch by hand when needed.
-  pull_request:
-    branches:
-      - main
+      - 'releases/**'
   workflow_dispatch:
 
-# One run at a time per pull request; every commit on main has its own group.
-# A running job is never cancelled: a cancelled job skips the tests' teardown
-# and leaves its GCP resources behind. A newer push queues behind the
-# running job instead.
+# One run at a time per branch. A running job is never cancelled: a
+# cancelled job skips the tests' teardown and leaves its GCP resources
+# behind. While one runs, only the newest push waits: GitHub cancels an
+# older pending run when a newer one joins the group, so a burst of merges
+# tests the running commit and the tip. "Publish and Release" checks the
+# version against its release tag, so a version bump on a skipped commit is
+# still published from the tip.
 concurrency:
-  group: integration-tests-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: integration-tests-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   test:
-    # Fork pull requests get no secrets, so the GCP login cannot succeed.
-    # A GitHub stack of pull requests runs this workflow for each pull
-    # request in the stack, so the job also checks that the base is main.
-    if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.base.ref == 'main')
-    # A pull request runs its own code with the GCP key. The required
-    # reviewers of the "integration-pull-request" environment approve each
-    # such run first; a push to main runs without approval.
-    environment: ${{ github.event_name == 'pull_request' && 'integration-pull-request' || 'integration-main' }}
+    # A run by hand deploys that branch's code with the GCP key, so the
+    # required reviewers of the "integration-pull-request" environment
+    # approve it first; a push to main or to a releases/** branch runs
+    # without approval.
+    environment: ${{ github.event_name == 'push' && 'integration-main' || 'integration-pull-request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -91,55 +89,4 @@ jobs:
         env:
           GOOGLE_PROJECT: ${{ vars.GOOGLE_PROJECT }}
           PULUMI_EXPERIMENTAL: "true"
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # Publishes only after the integration tests passed on the same commit,
-  # and never from a pull request.
-  publish:
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Read Node Version
-        id: node_version
-        run: echo "NODE_VERSION=$(jq -crM .engines.node < package.json)" >> $GITHUB_OUTPUT
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ steps.node_version.outputs.NODE_VERSION }}
-          registry-url: 'https://npm.pkg.github.com'
-
-      - name: Install Packages
-        run: make node_modules
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Lint
-        run: make do-lint
-
-      - name: Type-check
-        run: make typecheck
-
-      - name: Unit Tests
-        run: make test-unit
-
-      - name: Build
-        run: make dist
-
-      - name: Check version changes
-        uses: EndBug/version-check@eea9dab124be9214bd32356f32f7d8945173db13 # v1
-        id: check
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          diff-search: true
-
-      - name: Publish Package
-        if: steps.check.outputs.changed == 'true'
-        run: cd dist && npm publish
-        env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
