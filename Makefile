@@ -42,9 +42,10 @@ node_modules: node_modules/.done
 	@touch node_modules
 
 # This target creates the distribution directory.
-dist/.done: $(shell find src -type f) node_modules Makefile tsconfig.json package.json
+dist/.done: $(shell find src -type f) node_modules Makefile tsconfig.json package.json README.md
 	npm run tsc
 	jq '.main = "index.js"' package.json > dist/package.json
+	cp README.md dist/
 	@touch dist/.done
 
 # Creates the distribution directory -- this target is for
