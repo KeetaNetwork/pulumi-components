@@ -216,6 +216,13 @@ export interface StaticWebAppArgs {
 		 * Uploads and deletes at the same time (default: 16)
 		 */
 		concurrency?: number;
+
+		/**
+		 * The account the sync impersonates (default: the
+		 * `gcp:impersonateServiceAccount` of the stack configuration); see
+		 * `BucketSyncArgs.impersonateServiceAccount`
+		 */
+		impersonateServiceAccount?: pulumi.Input<string>;
 	};
 
 	/**
@@ -389,6 +396,7 @@ export class StaticWebApp extends pulumi.ComponentResource {
 				uploadLast: args.sync?.uploadLast ?? [ 'index.html' ],
 				prune: args.sync?.prune ?? true,
 				concurrency: args.sync?.concurrency,
+				impersonateServiceAccount: args.sync?.impersonateServiceAccount,
 				project: bucket.project
 			}, { parent: this });
 		} else {
