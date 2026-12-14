@@ -1,6 +1,6 @@
 {
 	"name": "@keetanetwork/pulumi-components",
-	"version": "2.1.1",
+	"version": "2.1.2",
 	"description": "Pulumi components for deploying Keeta Network services on Google Cloud: Cloud Run, Cloud SQL, Redis, workers, static sites and load balancers.",
 	"keywords": [
 		"keeta",
@@ -56,10 +56,10 @@
 	},
 	"dependencies": {
 		"@balena/dockerignore": "1.0.2",
-		"@google-cloud/cloudbuild": "5.3.1",
-		"@google-cloud/run": "3.1.0",
-		"@google-cloud/secret-manager": "6.1.1",
-		"google-auth-library": "10.5.0"
+		"@google-cloud/cloudbuild": "6.7.0",
+		"@google-cloud/run": "4.4.0",
+		"@google-cloud/secret-manager": "8.1.0",
+		"google-auth-library": "11.4.0"
 	},
 	"peerDependencies": {
 		"@pulumi/command": "^1.1.3",
