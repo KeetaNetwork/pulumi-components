@@ -39,5 +39,60 @@ jobs:
       - name: Unit Tests
         run: make test-unit
 
+      # Keep the coverage summary for the "Coverage Report" job, also when
+      # the coverage thresholds were missed
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('.coverage/coverage-summary.json') != '' }}
+        name: Save Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            .coverage/coverage-summary.json
+            .coverage/coverage-final.json
+          retention-days: 7
+          # ".coverage" is a hidden directory, which upload-artifact skips by default
+          include-hidden-files: true
+
       - name: Build
         run: make dist
+
+  coverage-report:
+    # Comments the coverage totals and the coverage of the changed files on
+    # the pull request. It runs apart from "lint" so that the token that can
+    # write to pull requests is never given to the repository's own code.
+    name: Coverage Report
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    needs: lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      # Only the Vitest config, which the action reads as text for the
+      # thresholds; no code from the repository runs in this job
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: vitest.config.mts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download Coverage
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+          path: .coverage
+
+      - if: steps.download.outcome == 'success'
+        name: Report Coverage
+        uses: davelosert/vitest-coverage-report-action@2500dafcee7dd64f85ab689c0b83798a8359770e # v2.9.3
+        with:
+          json-summary-path: .coverage/coverage-summary.json
+          json-final-path: .coverage/coverage-final.json
+          vite-config-path: vitest.config.mts
+          # A cross below the coverage thresholds in "vitest.config.mts" and
+          # a check at or above them, told apart by shape rather than color
+          # (the action shows every total as a blue dot otherwise)
+          threshold-icons: "{0: '❌', 77: '✅'}"
