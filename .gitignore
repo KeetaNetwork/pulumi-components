@@ -2,6 +2,7 @@ node_modules/
 /dist
 /.tsbuildinfo
 /keetanetwork-pulumi-components-*.tgz
+/.coverage
 # Ignore Pulumi test files
 Pulumi.test-*.yaml
 Pulumi.ci-*.yaml

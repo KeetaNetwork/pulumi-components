@@ -56,7 +56,7 @@ dist: dist/.done
 
 # Runs the unit tests: no network, no docker, no GCP.
 test-unit: node_modules
-	npm run vitest -- run tests/unit
+	npm run vitest -- run --coverage tests/unit
 
 # Runs the integration tests: they deploy real stacks to GCP.
 test-integration: node_modules
@@ -101,6 +101,8 @@ typecheck: node_modules
 # Run linting
 do-lint: node_modules
 	npm run eslint -- -c .eslint.config.mjs src tests
+	@# Fails when more than 3% of the lines in "src" are duplicated (see ".jscpd.json")
+	npm run jscpd -- --config .jscpd.json
 
 # This is a synthetic target that creates a distributable
 # package for this project.
@@ -116,6 +118,7 @@ clean:
 	rm -rf dist
 	rm -f .tsbuildinfo
 	rm -f keetanetwork-pulumi-components-*.tgz
+	rm -rf .coverage
 
 # Files created during the "install" process are cleaned up
 # by the "distclean" target.
