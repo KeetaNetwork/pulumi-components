@@ -41,7 +41,7 @@
 		"jscpd": "jscpd"
 	},
 	"engines": {
-		"node": "24.22.2"
+		"node": "^24.24.0"
 	},
 	"devDependencies": {
 		"@keetanetwork/eslint-config-typescript": "1.4.10",
