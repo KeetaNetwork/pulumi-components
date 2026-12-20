@@ -2019,7 +2019,7 @@ exports[`component tree > snapshot > postgres-peering keeps its resources, paren
     "custom": true,
     "inputs": {
       "length": 24,
-      "number": true,
+      "numeric": true,
       "special": false,
     },
     "name": "postgres-peering-postgres-password",
@@ -2755,7 +2755,7 @@ exports[`component tree > snapshot > service-caller-resources keeps its resource
     "custom": true,
     "inputs": {
       "length": 24,
-      "number": true,
+      "numeric": true,
       "special": false,
     },
     "name": "service-caller-resources-db-postgres-password",
@@ -3679,7 +3679,7 @@ exports[`component tree > snapshot > service-database keeps its resources, paren
     "custom": true,
     "inputs": {
       "length": 24,
-      "number": true,
+      "numeric": true,
       "special": false,
     },
     "name": "service-database-db-postgres-password",
@@ -5723,7 +5723,7 @@ exports[`component tree > snapshot > service-providers keeps its resources, pare
     "custom": true,
     "inputs": {
       "length": 24,
-      "number": true,
+      "numeric": true,
       "special": false,
     },
     "name": "service-providers-db-postgres-password",
@@ -6323,7 +6323,7 @@ exports[`component tree > snapshot > service-replicas keeps its resources, paren
     "custom": true,
     "inputs": {
       "length": 24,
-      "number": true,
+      "numeric": true,
       "special": false,
     },
     "name": "service-replicas-db-postgres-password",

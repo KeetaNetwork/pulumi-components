@@ -456,7 +456,7 @@ export class PostgresCloudSQL extends pulumi.ComponentResource {
 		return(new random.RandomString(`${this.#prefix}-postgres-password`, {
 			length: 24,
 			special: false,
-			number: true
+			numeric: true
 		}, { parent: this }).result);
 	}
 

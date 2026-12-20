@@ -1,5 +1,6 @@
 import * as pulumi from '@pulumi/pulumi';
 import * as gcp from '@pulumi/gcp';
+import * as cloudbuild from '@google-cloud/cloudbuild';
 
 import crypto from 'crypto';
 import fs from 'fs';
@@ -702,7 +703,7 @@ export class RemoteDockerImage extends BaseDockerImage implements PublicInterfac
 					machineType: input.machineType ?? BUILD_DEFAULTS.machineType,
 					requestedVerifyOption: 'VERIFIED',
 					sourceProvenanceHash: [
-						CloudBuild.HashType.SHA256
+						cloudbuild.protos.google.devtools.cloudbuild.v1.Hash.HashType.SHA256
 					]
 				},
 				source: {
