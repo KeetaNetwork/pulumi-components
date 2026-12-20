@@ -6,7 +6,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { compareNames, manifestHash, manifestPath, normalizePrefix } from './bucket-sync-core';
 import type { BucketSyncFile, BucketSyncManifest } from './bucket-sync-core';
-import { callerOf } from './client-auth';
 
 type BucketObjectOptions = {
 	retainOnDelete?: boolean;
@@ -270,6 +269,16 @@ export interface BucketSyncArgs {
 	project?: pulumi.Input<string>;
 
 	/**
+	 * The account the script impersonates (default: the
+	 * `gcp:impersonateServiceAccount` of the stack configuration, else
+	 * none, so the script runs as Application Default Credentials). It is
+	 * not read from a `gcp.Provider` the component runs with: a provider
+	 * that does not set it reports it as unknown in a preview, which would
+	 * show the command as changed on every preview.
+	 */
+	impersonateServiceAccount?: pulumi.Input<string>;
+
+	/**
 	 * Uploads and deletes at the same time (default: 16)
 	 */
 	concurrency?: number;
@@ -379,7 +388,8 @@ export class BucketSync extends pulumi.ComponentResource {
 			return(hash);
 		});
 
-		const caller = callerOf(this, args.project ?? gcp.config.project);
+		const project = pulumi.output(args.project ?? gcp.config.project);
+		const impersonateServiceAccount = pulumi.output(args.impersonateServiceAccount ?? new pulumi.Config('gcp').get('impersonateServiceAccount'));
 
 		/*
 		 * Relative to the program directory, where the command runs, so the
@@ -395,10 +405,10 @@ export class BucketSync extends pulumi.ComponentResource {
 			environment: {
 				BUCKET_SYNC_MANIFEST_HASH: this.manifestHash,
 				BUCKET_SYNC_BUCKET: args.bucketName,
-				BUCKET_SYNC_PROJECT: caller.project.apply(function(project) {
-					return(project ?? '');
+				BUCKET_SYNC_PROJECT: project.apply(function(projectID) {
+					return(projectID ?? '');
 				}),
-				BUCKET_SYNC_IMPERSONATE: pulumi.output(caller.impersonateServiceAccount).apply(function(account) {
+				BUCKET_SYNC_IMPERSONATE: impersonateServiceAccount.apply(function(account) {
 					return(account ?? '');
 				}),
 				BUCKET_SYNC_CONCURRENCY: String(args.concurrency ?? 16)

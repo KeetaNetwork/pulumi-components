@@ -557,19 +557,49 @@ describe('StaticWebApp upload', function() {
 		})).toEqual([ false, false ]);
 	});
 
-	it('passes the account its GCP provider impersonates to the script', async function() {
+	function syncEnvironment(tree: TreeSnapshot) {
+		const [ syncCommand ] = ofType(tree, 'command:local:Command');
+
+		return(expectRecord(expectRecord(syncCommand.inputs, 'the command inputs').environment, 'the command environment'));
+	}
+
+	it('passes the account to impersonate that it is given to the script', async function() {
+		const tree = await captureTree(function() {
+			return(new BucketSync('files', { bucketName: 'site', path: STATIC_DIRECTORY, project: 'project-id', impersonateServiceAccount: 'deployer@project-id.iam.gserviceaccount.com' }));
+		});
+
+		expect(syncEnvironment(tree)).toMatchObject({
+			BUCKET_SYNC_BUCKET: 'site',
+			BUCKET_SYNC_PROJECT: 'project-id',
+			BUCKET_SYNC_IMPERSONATE: 'deployer@project-id.iam.gserviceaccount.com'
+		});
+	});
+
+	it('takes the account to impersonate from the stack configuration when it is not given', async function() {
+		pulumi.runtime.setAllConfig({ 'gcp:impersonateServiceAccount': 'config@project-id.iam.gserviceaccount.com' });
+
+		const tree = await captureTree(function() {
+			return(new BucketSync('files', { bucketName: 'site', path: STATIC_DIRECTORY, project: 'project-id' }));
+		});
+
+		expect(syncEnvironment(tree)).toMatchObject({ BUCKET_SYNC_IMPERSONATE: 'config@project-id.iam.gserviceaccount.com' });
+	});
+
+	it('does not read the account from a GCP provider, whose unset value is unknown in a preview', async function() {
 		const tree = await captureTree(function() {
 			const provider = new gcp.Provider('impersonating', { project: 'project-id', impersonateServiceAccount: 'deployer@project-id.iam.gserviceaccount.com' });
 
 			return(new BucketSync('files', { bucketName: 'site', path: STATIC_DIRECTORY, project: 'project-id' }, { providers: [ provider ] }));
 		});
 
-		const [ syncCommand ] = ofType(tree, 'command:local:Command');
-		const environment = expectRecord(expectRecord(syncCommand.inputs, 'the command inputs').environment, 'the command environment');
-		expect(environment).toMatchObject({
-			BUCKET_SYNC_BUCKET: 'site',
-			BUCKET_SYNC_PROJECT: 'project-id',
-			BUCKET_SYNC_IMPERSONATE: 'deployer@project-id.iam.gserviceaccount.com'
+		expect(syncEnvironment(tree)).toMatchObject({ BUCKET_SYNC_IMPERSONATE: '' });
+	});
+
+	it('passes the account to impersonate of a StaticWebApp to its sync', async function() {
+		const tree = await captureTree(function() {
+			return(new StaticWebApp('site', { staticFilesPath: STATIC_DIRECTORY, upload: 'sync', sync: { impersonateServiceAccount: 'deployer@project-id.iam.gserviceaccount.com' }}));
 		});
+
+		expect(syncEnvironment(tree)).toMatchObject({ BUCKET_SYNC_IMPERSONATE: 'deployer@project-id.iam.gserviceaccount.com' });
 	});
 });
