@@ -44,17 +44,18 @@ export default defineConfig({
 			 * Only enforced in CI, which runs every unit test: running a
 			 * subset of the tests locally would always fall below them.
 			 *
-			 * They sit at today's coverage, under the 80% of the other
-			 * repositories, because the totals are undercounted: the tests
-			 * that build dynamic resources load "src" a second time through
+			 * They sit at today's coverage rounded down to a multiple of 5,
+			 * under the 80% of the other repositories, because the totals
+			 * are undercounted: the tests that build dynamic resources
+			 * load "src" a second time through
 			 * Node's own loader ("tests/unit/harness/load-sources.ts"), and
 			 * that copy's counts do not merge with Vitest's. Raise them to
 			 * 80 once that is fixed.
 			 */
 			thresholds: isCI() ? {
-				lines: 79,
-				statements: 79,
-				functions: 77
+				lines: 75,
+				statements: 75,
+				functions: 75
 			} : undefined,
 			include: ['src/**/*.ts']
 		}

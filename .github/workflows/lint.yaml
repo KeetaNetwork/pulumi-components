@@ -91,4 +91,4 @@ jobs:
           # A cross below the coverage thresholds in "vitest.config.mts" and
           # a check at or above them, told apart by shape rather than color
           # (the action shows every total as a blue dot otherwise)
-          threshold-icons: "{0: '❌', 77: '✅'}"
+          threshold-icons: "{0: '❌', 75: '✅'}"

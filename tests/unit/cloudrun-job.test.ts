@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import * as run from '@google-cloud/run';
 
 import type * as cloudrunJob from '../../src/packages/gcp/cloudrun-job';
 import { requireSource } from './harness/load-sources';
+
+/** The numbers a decoded execution carries for its condition states */
+const State = run.protos.google.cloud.run.v2.Condition.State;
 
 const { executionOutputOf, executionStateOf, jobExecutionHasChanges } = requireSource<typeof cloudrunJob>('src/packages/gcp/cloudrun-job.ts')._Testing;
 
@@ -53,16 +57,16 @@ describe('executionOutputOf', function() {
 	const finished = { name: 'execution-1', logUri: 'https://logs' };
 
 	it.each([
-		[ 'a number, as the decoded message has it', 4 ],
+		[ 'a number, as the decoded message has it', State.CONDITION_SUCCEEDED ],
 		[ 'a name', 'CONDITION_SUCCEEDED' ]
 	] as const)('reads a succeeded execution when the state is %s', function(_description, state) {
-		const result = executionOutputOf({ ...finished, conditions: [ { type: 'Started', state: 4 }, { type: 'Completed', state } ] });
+		const result = executionOutputOf({ ...finished, conditions: [ { type: 'Started', state: State.CONDITION_SUCCEEDED }, { type: 'Completed', state } ] });
 
 		expect(result.status).toBe('CONDITION_SUCCEEDED');
 	});
 
 	it.each([
-		[ 'a number, as the decoded message has it', 3 ],
+		[ 'a number, as the decoded message has it', State.CONDITION_FAILED ],
 		[ 'a name', 'CONDITION_FAILED' ]
 	] as const)('throws for a failed execution when the state is %s', function(_description, state) {
 		expect(function() {
@@ -71,6 +75,6 @@ describe('executionOutputOf', function() {
 	});
 
 	it('is STATE_UNSPECIFIED without a Completed condition', function() {
-		expect(executionOutputOf({ ...finished, conditions: [{ type: 'Started', state: 4 }] }).status).toBe('STATE_UNSPECIFIED');
+		expect(executionOutputOf({ ...finished, conditions: [{ type: 'Started', state: State.CONDITION_SUCCEEDED }] }).status).toBe('STATE_UNSPECIFIED');
 	});
 });

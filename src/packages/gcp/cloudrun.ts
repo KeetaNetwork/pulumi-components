@@ -212,7 +212,7 @@ export class EnvView {
 		return(pulumi.all(this.#entries.map(function(viewEntry) {
 			if ('override' in viewEntry) {
 				return(pulumi.output(viewEntry.override).apply(function(val) {
-					return({ name: viewEntry.name, value: String(val) });
+					return({ name: viewEntry.name, value: val });
 				}));
 			}
 

@@ -546,7 +546,7 @@ exports[`a service with a profile > keeps its resources, parents and key inputs 
     "custom": true,
     "inputs": {
       "length": 24,
-      "number": true,
+      "numeric": true,
       "special": false,
     },
     "name": "profile-production-large-db-postgres-password",
@@ -1318,7 +1318,7 @@ exports[`a service with a profile > keeps its resources, parents and key inputs 
     "custom": true,
     "inputs": {
       "length": 24,
-      "number": true,
+      "numeric": true,
       "special": false,
     },
     "name": "profile-test-small-db-postgres-password",
