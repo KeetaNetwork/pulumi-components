@@ -44,7 +44,7 @@
 		"node": "24.22.2"
 	},
 	"devDependencies": {
-		"@keetanetwork/eslint-config-typescript": "1.4.9",
+		"@keetanetwork/eslint-config-typescript": "1.4.10",
 		"@pulumi/command": "1.1.3",
 		"@pulumi/gcp": "9.30.0",
 		"@pulumi/pulumi": "3.272.0",
@@ -59,10 +59,10 @@
 	},
 	"dependencies": {
 		"@balena/dockerignore": "1.0.2",
-		"@google-cloud/cloudbuild": "6.7.0",
-		"@google-cloud/run": "4.4.0",
-		"@google-cloud/secret-manager": "8.1.0",
-		"google-auth-library": "11.4.0"
+		"@google-cloud/cloudbuild": "6.7.1",
+		"@google-cloud/run": "4.4.1",
+		"@google-cloud/secret-manager": "8.1.1",
+		"google-auth-library": "11.4.1"
 	},
 	"peerDependencies": {
 		"@pulumi/command": "^1.1.3",
