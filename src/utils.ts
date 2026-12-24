@@ -30,6 +30,9 @@ export function promisifyExec(script: string, args: string[] = [], env?: NodeJS.
 			});
 		}
 
+		// The program could not be started, for example because it is not installed
+		child.on('error', reject);
+
 		child.on('close', function(exitCode: number) {
 			resp.exitCode = exitCode;
 
